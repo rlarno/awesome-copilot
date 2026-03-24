@@ -16,6 +16,7 @@ import {
   escapeHtml,
   getResourceIconSvg,
   sanitizeUrl,
+  normalizeFilePath,
 } from "./utils";
 import fm from "front-matter";
 
@@ -702,7 +703,7 @@ function handleHashChange(): void {
   const hash = window.location.hash;
 
   if (hash && hash.startsWith("#file=")) {
-    const filePath = decodeURIComponent(hash.slice(6));
+    const filePath = normalizeFilePath(decodeURIComponent(hash.slice(6)));
     if (filePath && filePath !== currentFilePath) {
       const type = getResourceType(filePath);
       openFileModal(filePath, type, false); // Don't update hash since we're responding to it
@@ -720,7 +721,8 @@ function handleHashChange(): void {
  */
 function updateHash(filePath: string | null): void {
   if (filePath) {
-    const newHash = `#file=${encodeURIComponent(filePath)}`;
+    const normalizedPath = normalizeFilePath(filePath);
+    const newHash = `#file=${encodeURIComponent(normalizedPath)}`;
     if (window.location.hash !== newHash) {
       history.pushState(null, "", newHash);
     }
