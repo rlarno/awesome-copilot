@@ -131,14 +131,32 @@ export async function downloadZipBundle(
 }
 
 /**
+ * Normalize a repo-relative file path by stripping leading "./" or "/",
+ * collapsing duplicate slashes, and guarding against absolute URLs.
+ * Returns the cleaned path, or the original value unchanged if it looks
+ * like a full URL (so external plugin links are not broken).
+ */
+export function normalizeFilePath(filePath: string): string {
+  if (!filePath) return filePath;
+  // Leave absolute URLs (e.g. "https://...") untouched.
+  if (/^[a-zA-Z][a-zA-Z\d+\-.]*:\/\//.test(filePath)) return filePath;
+  // Strip leading "./" or "/" characters.
+  let normalized = filePath.replace(/^(\.\/|\/)+/, "");
+  // Collapse any remaining duplicate slashes.
+  normalized = normalized.replace(/\/\/+/g, "/");
+  return normalized;
+}
+
+/**
  * Fetch raw file content from GitHub
  */
 export async function fetchFileContent(
   filePath: string
 ): Promise<string | null> {
+  const normalizedPath = normalizeFilePath(filePath);
   try {
-    const response = await fetch(`${REPO_BASE_URL}/${filePath}`);
-    if (!response.ok) throw new Error(`Failed to fetch ${filePath}`);
+    const response = await fetch(`${REPO_BASE_URL}/${normalizedPath}`);
+    if (!response.ok) throw new Error(`Failed to fetch ${normalizedPath}`);
     return await response.text();
   } catch (error) {
     console.error(`Error fetching file content:`, error);
@@ -181,7 +199,7 @@ export function getVSCodeInstallUrl(
   const config = VSCODE_INSTALL_CONFIG[type];
   if (!config) return null;
 
-  const rawUrl = `${REPO_BASE_URL}/${filePath}`;
+  const rawUrl = `${REPO_BASE_URL}/${normalizeFilePath(filePath)}`;
   const vscodeScheme = insiders ? "vscode-insiders" : "vscode";
   const innerUrl = `${vscodeScheme}:${
     config.scheme
@@ -194,26 +212,27 @@ export function getVSCodeInstallUrl(
  * Get GitHub URL for a file
  */
 export function getGitHubUrl(filePath: string): string {
-  return `${REPO_GITHUB_URL}/${filePath}`;
+  return `${REPO_GITHUB_URL}/${normalizeFilePath(filePath)}`;
 }
 
 /**
  * Get raw GitHub URL for a file (for fetching content)
  */
 export function getRawGitHubUrl(filePath: string): string {
-  return `${REPO_BASE_URL}/${filePath}`;
+  return `${REPO_BASE_URL}/${normalizeFilePath(filePath)}`;
 }
 
 /**
  * Download a file from its path
  */
 export async function downloadFile(filePath: string): Promise<boolean> {
+  const normalizedPath = normalizeFilePath(filePath);
   try {
-    const response = await fetch(`${REPO_BASE_URL}/${filePath}`);
+    const response = await fetch(`${REPO_BASE_URL}/${normalizedPath}`);
     if (!response.ok) throw new Error("Failed to fetch file");
 
     const content = await response.text();
-    const filename = filePath.split("/").pop() || "file.md";
+    const filename = normalizedPath.split("/").pop() || "file.md";
 
     const blob = new Blob([content], { type: "text/markdown" });
     triggerBlobDownload(blob, filename);
@@ -229,9 +248,10 @@ export async function downloadFile(filePath: string): Promise<boolean> {
  * Share/copy link to clipboard (deep link to current page with file hash)
  */
 export async function shareFile(filePath: string): Promise<boolean> {
+  const normalizedPath = normalizeFilePath(filePath);
   const deepLinkUrl = `${window.location.origin}${
     window.location.pathname
-  }#file=${encodeURIComponent(filePath)}`;
+  }#file=${encodeURIComponent(normalizedPath)}`;
   return copyToClipboard(deepLinkUrl);
 }
 
